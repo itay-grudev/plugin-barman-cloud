@@ -384,20 +384,21 @@ tasks:
       # Any remaining "/" (e.g. from namespaced branches like "dev/foo") is replaced with "-" since
       # "/" is not a valid character in a Docker tag.
       IMAGE_VERSION: '{{replace "/" "-" (regexReplaceAll "(\\d+)/merge" .GITHUB_REF_NAME "pr-${1}")}}'
-    env:
-      # renovate: datasource=git-refs depName=docker lookupName=https://github.com/purpleclay/daggerverse currentValue=main
-      DAGGER_DOCKER_SHA: ee12c1a4a2630e194ec20c5a9959183e3a78c192
     cmds:
+      - echo "$REGISTRY_PASSWORD" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+      # The output and attest options match docker-bake.hcl in cloudnative-pg/postgres-containers.
       - >
-        GITHUB_REF= dagger call -m github.com/purpleclay/daggerverse/docker@${DAGGER_DOCKER_SHA}
-        --registry ghcr.io --username $REGISTRY_USER --password env:REGISTRY_PASSWORD
-        build --dir . --file containers/Dockerfile.plugin --args GO_VERSION={{.GO_VERSION}} --platform linux/amd64 --platform linux/arm64
-        publish --ref {{.PLUGIN_IMAGE_NAME}} --tags {{.IMAGE_VERSION}}
+        docker buildx build --file containers/Dockerfile.plugin --build-arg GO_VERSION={{.GO_VERSION}}
+        --platform linux/amd64,linux/arm64
+        --output type=image,oci-mediatypes=true,oci-artifact=true,push=true
+        --attest type=provenance,mode=max --attest type=sbom
+        --tag {{.PLUGIN_IMAGE_NAME}}:{{.IMAGE_VERSION}} .
       - >
-        GITHUB_REF= dagger call -m github.com/purpleclay/daggerverse/docker@${DAGGER_DOCKER_SHA}
-        --registry ghcr.io --username $REGISTRY_USER --password env:REGISTRY_PASSWORD
-        build --dir . --file containers/Dockerfile.sidecar --args GO_VERSION={{.GO_VERSION}} --platform linux/amd64 --platform linux/arm64
-        publish --ref {{.SIDECAR_IMAGE_NAME}} --tags {{.IMAGE_VERSION}}
+        docker buildx build --file containers/Dockerfile.sidecar --build-arg GO_VERSION={{.GO_VERSION}}
+        --platform linux/amd64,linux/arm64
+        --output type=image,oci-mediatypes=true,oci-artifact=true,push=true
+        --attest type=provenance,mode=max --attest type=sbom
+        --tag {{.SIDECAR_IMAGE_NAME}}:{{.IMAGE_VERSION}} .
 
   controller-gen:
     desc: Run controller-gen
